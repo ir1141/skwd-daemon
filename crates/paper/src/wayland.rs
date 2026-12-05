@@ -279,6 +279,16 @@ impl App {
         });
     }
 
+    fn remove_surfaces(&mut self, gone: impl FnMut(&mut SurfaceState) -> bool) {
+        for mut s in self.surfaces.extract_if(.., gone) {
+            tracing::info!(output = %s.output_name, "layer surface closed; waiting for output");
+            // The blitter's EGL surface wraps the wl_surface, so it must go first.
+            drop(s.blitter.take());
+            s.layer.destroy();
+            s.surface.destroy();
+        }
+    }
+
     fn ensure_renderer(&mut self) -> Result<()> {
         if self.renderer.is_some() {
             return Ok(());
@@ -478,7 +488,7 @@ impl OutputHandler for App {
     }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
-        self.surfaces.retain(|s| s.output != output);
+        self.remove_surfaces(|s| s.output == output);
     }
 }
 
@@ -536,12 +546,7 @@ impl wayland_client::Dispatch<ZwlrLayerSurfaceV1, ()> for App {
                     state.schedule_frame(idx);
                 }
             }
-            Event::Closed => {
-                state.surfaces.retain(|s| &s.layer != layer);
-                if state.surfaces.is_empty() {
-                    std::process::exit(0);
-                }
-            }
+            Event::Closed => state.remove_surfaces(|s| &s.layer == layer),
             _ => {}
         }
     }

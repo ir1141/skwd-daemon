@@ -245,6 +245,15 @@ impl App {
         });
     }
 
+    fn remove_surfaces(&mut self, gone: impl FnMut(&mut SurfaceState) -> bool) {
+        for s in self.surfaces.extract_if(.., gone) {
+            tracing::info!(output = %s.output_name, "layer surface closed; waiting for output");
+            s.viewport.destroy();
+            s.layer.destroy();
+            s.surface.destroy();
+        }
+    }
+
     fn ensure_buffer_for(&mut self, surf_w: u32, surf_h: u32) -> Result<()> {
         if surf_w == 0 || surf_h == 0 {
             return Ok(());
@@ -429,7 +438,7 @@ impl OutputHandler for App {
     }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
-        self.surfaces.retain(|s| s.output != output);
+        self.remove_surfaces(|s| s.output == output);
     }
 }
 
@@ -478,12 +487,7 @@ impl wayland_client::Dispatch<ZwlrLayerSurfaceV1, ()> for App {
                 }
                 state.attach_to(idx);
             }
-            Event::Closed => {
-                state.surfaces.retain(|s| &s.layer != layer);
-                if state.surfaces.is_empty() {
-                    std::process::exit(0);
-                }
-            }
+            Event::Closed => state.remove_surfaces(|s| &s.layer == layer),
             _ => {}
         }
     }

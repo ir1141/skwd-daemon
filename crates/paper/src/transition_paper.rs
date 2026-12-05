@@ -383,6 +383,19 @@ impl App {
         });
     }
 
+    fn remove_surfaces(&mut self, gone: impl FnMut(&mut SurfaceState) -> bool) {
+        for s in self.surfaces.extract_if(.., gone) {
+            tracing::info!(output = %s.output_name, "layer surface closed; waiting for output");
+            if let (Some(blitter), Some(gl_state)) = (s.blitter, self.gl_state.as_ref()) {
+                let _ = EGL.make_current(gl_state.egl_display, None, None, None);
+                let _ = EGL.destroy_surface(gl_state.egl_display, blitter.egl_surface);
+                let _ = EGL.destroy_context(gl_state.egl_display, blitter.egl_context);
+            }
+            s.layer.destroy();
+            s.surface.destroy();
+        }
+    }
+
     fn ensure_gl(&mut self) -> Result<()> {
         if self.gl_state.is_some() {
             return Ok(());
@@ -1168,7 +1181,7 @@ impl OutputHandler for App {
     }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
-        self.surfaces.retain(|s| s.output != output);
+        self.remove_surfaces(|s| s.output == output);
     }
 }
 
@@ -1222,8 +1235,8 @@ impl wayland_client::Dispatch<ZwlrLayerSurfaceV1, ()> for App {
                 state.schedule_frame(idx);
             }
             Event::Closed => {
-                state.surfaces.retain(|s| &s.layer != layer);
-                if state.surfaces.is_empty() {
+                state.remove_surfaces(|s| &s.layer == layer);
+                if state.surfaces.is_empty() && !state.persist {
                     std::process::exit(0);
                 }
             }
