@@ -223,6 +223,12 @@ impl SharedRenderer {
             Some(egl_context),
         )
         .map_err(|e| anyhow!("eglMakeCurrent for VAO setup: {e:?}"))?;
+        // Frame callbacks pace the blits. At the default interval of 1 a swap
+        // waits for the previous frame to be shown, which never happens once
+        // the output is gone, and the event loop hangs inside eglSwapBuffers.
+        if let Err(e) = EGL.swap_interval(self.egl_display, 0) {
+            tracing::warn!(error = ?e, "eglSwapInterval(0) failed");
+        }
         let mut vao: u32 = 0;
         unsafe {
             gl::GenVertexArrays(1, &mut vao);
