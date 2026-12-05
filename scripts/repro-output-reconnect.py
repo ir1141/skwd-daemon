@@ -57,6 +57,12 @@ def parse_args():
     )
     parser.add_argument("--image", type=Path, default=DEFAULT_IMAGE)
     parser.add_argument("--video", type=Path, help="video file for --mode video")
+    parser.add_argument(
+        "--duration-ms",
+        type=int,
+        default=1,
+        help="transition length; a long one keeps the renderer drawing during the disconnects",
+    )
     args = parser.parse_args()
     if args.renderer == "paper" and args.mode == "video":
         if args.video is None:
@@ -87,7 +93,7 @@ def renderer_argv(args, output):
             binary,
             "--transition-from", str(args.image),
             "--shader", "liquid-ripple",
-            "--duration-ms", "1",
+            "--duration-ms", str(args.duration_ms),
             "--persist",
             output, str(args.image),
         ]
